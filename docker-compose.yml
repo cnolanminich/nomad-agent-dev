@@ -1,0 +1,19 @@
+services:
+  agent:
+    build:
+      context: /Users/christian/code/internal
+      dockerfile: /Users/christian/nomad-agent-dev/Dockerfile.agent
+    container_name: dagster-plus-nomad-agent
+    # Default bridge networking. `host.docker.internal` resolves to the
+    # Mac host on Docker Desktop. Nomad is bound on 0.0.0.0 so this is
+    # already reachable. For SD-resolved code-server addresses Nomad
+    # returns its advertise address (the Mac's LAN IP), which is also
+    # routable from inside the bridge via standard Docker NAT egress.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      DAGSTER_CLOUD_AGENT_TOKEN: ${DAGSTER_CLOUD_AGENT_TOKEN}
+      DAGSTER_CLOUD_DEPLOYMENT: data-eng-dev
+      NOMAD_ADDR: http://host.docker.internal:4646
+    volumes:
+      - /Users/christian/nomad-agent-dev/dagster.yaml:/workspace/dagster.yaml:ro

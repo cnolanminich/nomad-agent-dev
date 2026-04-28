@@ -1,0 +1,45 @@
+# Smoke-test image for the in-development Dagster+ Nomad agent.
+#
+# Approach: install the published `dagster-cloud` (which gives us the
+# DagsterCloudUserCodeLauncher base + agent CLI), then overlay the new
+# `dagster_nomad` package and the new `dagster_cloud.workspace.nomad`
+# subpackage from this checkout on top.
+#
+# This is intentionally a dev image, not a release artifact. When the
+# new code is published, we'd swap to a vanilla `dagster-cloud[nomad]`
+# install.
+
+FROM python:3.12-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pin to the latest dagster-cloud at build time. If the abstract base
+# class drifts ahead of what we coded against, swap to a known-good pin.
+RUN pip install --no-cache-dir \
+        "dagster-cloud" \
+        "dagster-cloud-cli" \
+        "httpx>=0.28"
+
+# Resolve site-packages dynamically so we don't hardcode a python version path.
+ENV SITE_PACKAGES=/usr/local/lib/python3.12/site-packages
+
+# 1) New OSS package: dagster-nomad
+COPY dagster-oss/python_modules/libraries/dagster-nomad/dagster_nomad ${SITE_PACKAGES}/dagster_nomad
+
+# 2) New Cloud workspace.nomad subpackage
+COPY dagster-cloud/python_modules/dagster-cloud/dagster_cloud/workspace/nomad ${SITE_PACKAGES}/dagster_cloud/workspace/nomad
+
+# 3) New Cloud config_schema/nomad.py
+COPY dagster-cloud/python_modules/dagster-cloud/dagster_cloud/workspace/config_schema/nomad.py ${SITE_PACKAGES}/dagster_cloud/workspace/config_schema/nomad.py
+
+# Smoke-import to fail the build early if anything is missing.
+RUN python -c "from dagster_cloud.workspace.nomad import NomadUserCodeLauncher, CloudNomadRunLauncher; \
+from dagster_nomad.client import NomadClient; \
+print('imports OK')"
+
+WORKDIR /workspace
+# `dagster-cloud agent run` takes DAGSTER_HOME (a directory containing
+# dagster.yaml) as its positional arg.
+ENTRYPOINT ["dagster-cloud", "agent", "run", "/workspace"]

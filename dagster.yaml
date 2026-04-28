@@ -1,0 +1,48 @@
+# Dagster+ Nomad agent — local dev config.
+# Deployment: data-env-dev   Org: hooli   Agent queue: testing-nomad
+
+instance_class:
+  module: dagster_cloud.instance
+  class: DagsterCloudAgentInstance
+
+dagster_cloud_api:
+  agent_token:
+    env: DAGSTER_CLOUD_AGENT_TOKEN
+  deployments:
+    - data-eng-dev
+
+agent_queues:
+  include_default_queue: false
+  additional_queues:
+    - testing-nomad
+
+user_code_launcher:
+  module: dagster_cloud.workspace.nomad
+  class: NomadUserCodeLauncher
+  config:
+    address:
+      env: NOMAD_ADDR
+    namespace: default
+    region: global
+    service_provider: nomad
+    # No docker_network: code-server containers use Nomad's default
+    # bridge mode + dynamic port published to host. The agent (running
+    # on Docker's host network) reaches them via 127.0.0.1:<published>
+    # — that's what Nomad's service registry returns when the node
+    # binds to 127.0.0.1.
+    code_server_grpc_port: 4000
+    deployment_startup_timeout: 300
+    # Mac dev: Nomad binds to 127.0.0.1 on the host. From inside the
+    # agent container (Docker bridge), 127.0.0.1 is the agent's own
+    # loopback, not the Mac. Rewrite SD-returned addresses so the
+    # gRPC client dials the Mac host via host.docker.internal.
+    # (For Apple Silicon, also pre-pull the linux/amd64 image with
+    # `docker pull --platform linux/amd64 <image>` so Rosetta 2 runs it.)
+    service_host_rewrite:
+      "127.0.0.1": host.docker.internal
+    server_resources:
+      cpu: 500
+      memory: 1024
+    run_resources:
+      cpu: 500
+      memory: 1024
